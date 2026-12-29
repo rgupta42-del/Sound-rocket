@@ -14,7 +14,8 @@ Object.values(D.RIDDLES).flat().forEach(([id, t]) => put("sentence", "rd_" + id,
 D.STORIES.forEach(s => { put("sentence", "title_" + s.id, s.title);
   s.pages.forEach(([t], i) => { put("sentence", `sent_${s.id}_${i}`, t); t.split(/\s+/).map(w => w.replace(/[^A-Za-z']/g, "")).filter(Boolean).forEach(word); });
   s.q.forEach(([q, a], k) => { put("sentence", `q${k}_${s.id}`, q); a.forEach(([t], i) => put("phrase", `a${k}_${s.id}_${i}`, t)); }); });
-for (const [c, t] of Object.entries(MATH.clips())) put("phrase", c, t);
+// every number, fraction and shape word is kept: which ones come up is a matter of chance
+for (const [c, t] of Object.entries(MATH.clips())) if (c.startsWith("m_")) put("phrase", c, t); else T[c] = ["phrase", t];
 for (const [c, t] of Object.entries(GEO.SAY)) put("phrase", c, t);
 ["Reading", "Math", "Geography"].forEach(n => put("phrase", "lbl_" + D.slug(n), n));
 const lost = [...said].filter(c => !T[c]); if (lost.length) { console.error("No text for: " + lost.join(" ")); process.exitCode = 1; }

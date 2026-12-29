@@ -25,13 +25,13 @@ want = lambda name: not os.path.exists(os.path.join(OUT, name + ".mp3"))
 F = 240   # 10 ms frames
 
 def tts(text, speed=0.92):
-    for carrier in ("Okay... ", "Alright then... "):
-        try: return _tts(carrier, text, speed)
+    for carrier, need in (("Okay... ", 12), ("Alright then... ", 12), ("Okay... ", 7), ("Okay. ", 7)):
+        try: return _tts(carrier, text, speed, need)
         except RuntimeError: pass
     print("  no pause found, kept as is:", text, flush=True)
     return K.create(text, voice=VOICE, speed=speed, lang="en-us")[0].astype(np.float64)
 
-def _tts(carrier, text, speed):
+def _tts(carrier, text, speed, need):
     """Kokoro adds a stray "uh" syllable before short inputs, so every clip is said after a pause
     ("Okay... cat.") and only what follows the pause is kept."""
     x, sr = K.create(carrier + text, voice=VOICE, speed=speed, lang="en-us")
@@ -39,8 +39,9 @@ def _tts(carrier, text, speed):
     x = x.astype(np.float64)
     db = 20 * np.log10(rms(x) + 1e-9); quiet = db < db.max() - 35; run = 0
     for i, q in enumerate(quiet):
-        run = run + 1 if q else 0
-        if run >= 12 and not quiet[i + 1:].all():                 # the first real pause with speech after it
+        run = run + 1 if q and not quiet[:i].all() else 0         # silence before the lead-in doesn't count
+        if i * F > SR * 1.2: break                                # the lead-in is over by now: a later pause is inside the text
+        if run >= need and not quiet[i + 1:].all():               # the first real pause with speech after it
             start = next(j for j in range(i, len(quiet)) if not quiet[j])
             return x[max(start - 2, 0) * F:]
     raise RuntimeError(f"no pause found before {text!r}")
@@ -137,7 +138,7 @@ def vowel_ph(ph):
     x, sr = K.create("oʊkˈeɪ... " + ph + ".", voice=VOICE, speed=.8, lang="en-us", is_phonemes=True)
     x = x.astype(np.float64); db = 20 * np.log10(rms(x) + 1e-9); quiet = db < db.max() - 35; run = 0
     for i, q in enumerate(quiet):
-        run = run + 1 if q else 0
+        run = run + 1 if q and not quiet[:i].all() else 0
         if run >= 12 and not quiet[i + 1:].all():
             start = next(j for j in range(i, len(quiet)) if not quiet[j])
             return fade(clean(x[max(start - 2, 0) * F:]), .01, .06)

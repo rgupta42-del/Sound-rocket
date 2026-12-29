@@ -21,7 +21,7 @@ let bad = 0; const is = (what, got, want) => { const ok = JSON.stringify(got) ==
       await p.evaluate(() => { const r = MODES.pick; MODES.pick = (e, q, a) => { window.__p = q; return r(e, q, a); }; });
       await go(p, "play-math-compare"); await p.waitForSelector(".choice"); await p.evaluate(() => { const b = [...document.querySelectorAll(".choice")].find(x => __p.choices[x.dataset.i].v === __p.ans); b.click(); b.click(); b.click(); }); await p.waitForTimeout(1200);
       is("a triple tap counts once", await p.getAttribute(".track1", "aria-valuenow"), "1");
-      await p.click("#back"); is("back to the map", !!(await p.$(".planets")), true);
+      await p.click("#back"); is("back to the map", await p.waitForSelector(".planets", { timeout: 3000 }).then(() => true, () => false), true);
       await p.click(".planet.locked"); is("a locked planet says how to open it", /friend/.test(await p.textContent(".toast")), true); })(),
     (async () => {   // grown-ups
       const p = await open(); await p.evaluate(() => Store.addKid("Leo", "🐼", {})); await go(p, "grownups-settings"); await p.click('[data-act="see:sub:math"]'); await p.click('[data-act="see:g:g3"]'); await p.click('[data-act="lesson:fractions:1"]'); is("open one game", (await S(p)).lessons, { "math:g3:fractions": true });
