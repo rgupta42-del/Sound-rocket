@@ -95,7 +95,7 @@ g.glow,svg .glow{animation:blink .8s infinite!important} @keyframes blink{50%{op
 .choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:100%;max-width:560px}
 .choices.n2,.choices.n4{grid-template-columns:repeat(2,minmax(0,1fr))} .choices.stack,.choices.long{grid-template-columns:1fr}
 .choice{min-height:112px;border-radius:24px;background:var(--card2);box-shadow:0 6px 0 var(--line);display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 8px;font:800 2.2rem/1.1 var(--display);min-width:0;flex-wrap:wrap;transition:opacity .2s}
-.stack .choice{min-height:78px;padding:10px 16px} .mid .choice{font-size:clamp(1rem,4.6vw,1.4rem)} .long .choice{font-size:1.25rem;min-height:66px}
+.stack .choice{min-height:78px;padding:10px 16px} .n2.stack .choice{min-height:150px} .mid .choice{font-size:clamp(1rem,4.6vw,1.4rem)} .long .choice{font-size:1.25rem;min-height:66px}
 .choice:active,.bin:active,.tile:active,.half:active,.key:active{transform:translateY(4px);box-shadow:0 1px 0 var(--line)}
 .choice.good{background:#D9F5E4;box-shadow:0 6px 0 var(--ok)} .choice.bad{opacity:.28}
 .choice .cap{font-size:1.05rem} .choice .emo.big{font-size:3.8rem} .choice .objs{font-size:1.7rem}

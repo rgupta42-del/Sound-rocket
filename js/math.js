@@ -478,7 +478,7 @@ window.MATH = (() => {
     } };
   // Number bonds: a whole and its two parts; one is missing
   SK.bonds = { name:"Number Bonds", ico:"🔗", tag:"Part-part-whole",
-    keys: g => { const k = []; for (let w = g === "k" ? 3 : 6; w <= (g === "k" ? 10 : 20); w++) for (let a = 0; a <= w; a++) if (g !== "k" || w <= 10) k.push(`m:bond:${w}-${a}`); return k.filter((_, i) => g === "k" || i % 2 === 0); },
+    keys: g => { const k = []; for (let w = g === "k" ? 3 : 6; w <= (g === "k" ? 10 : 20); w++) for (let a = g === "k" ? 1 : 0; a <= w - (g === "k"); a++) k.push(`m:bond:${w}-${a}`); return k.filter((_, i) => g === "k" || i % 2 === 0); },
     gen(g, key) {
       const [w, a] = key.split(":")[2].split("-").map(Number), b = w - a, hide = one(["whole", "part"]);
       const ans = hide === "whole" ? w : b, cell = (v, top) => `<span class="bond ${top ? "top" : ""}">${v}</span>`;

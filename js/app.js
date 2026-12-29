@@ -166,7 +166,8 @@ function play(q, p) {
     if (solved) {
       A.fx("yes"); stage.classList.add("solved"); $(".track1").outerHTML = track();
       const cheer = misses ? one(AFTER_MISS) : R.n % 3 === 0 ? one(CHEER) : null;
-      await A.play([...(p.after || []), cheer], 120); await wait(350);
+      const after = p.after || [];   // a fact known straight away: just the answer ("fourteen"); after a miss, all of it
+      await A.play([...(misses ? after : after.slice(after.lastIndexOf("m_equals") + 1)), cheer], 120); await wait(350);
     }
     if (alive()) question();
   }
