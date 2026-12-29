@@ -1,10 +1,10 @@
 """Builds every clip in /audio from tools/clips.json, in the Kokoro "af_heart" voice.
 
-Usage: python3 tools/build_audio.py /path/to/kokoro_dir [section ...] [--force]
+Usage: node tools/export_list.js && python3 tools/build_audio.py /path/to/kokoro_dir
   kokoro_dir holds kokoro-v1.0.onnx and voices-v1.0.bin (github.com/thewh1teagle/kokoro-onnx, model-files-v1.0).
   Needs: pip install kokoro-onnx soundfile numpy, and ffmpeg.
-  Sections: sounds words stretched chunks sentences phrases defs math geo labels (default: all).
-  Clips that already exist are kept; --force rebuilds them.
+  Records what's missing and deletes recordings the game no longer uses. To record a clip again, delete it first,
+  then change AUDIO in sw.js and VOICE in js/audio.js so no phone keeps the old one.
 
 Letter sounds can't be read reliably by any text-to-speech voice on their own, so each one is cut out of a
 clearly spoken donor word (/θ/ from "thin", /iː/ from "seat") and then shaped the way phonics teachers say it:
@@ -21,8 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.environ.get("AUDIO_OUT") or os.path.join(ROOT, "audio"); os.makedirs(OUT, exist_ok=True)
 K = Kokoro(os.path.join(KD, "kokoro-v1.0.onnx"), os.path.join(KD, "voices-v1.0.bin"))
 VOICE, SR = "af_heart", 24000
-FORCE = "--force" in sys.argv
-want = lambda name: FORCE or not os.path.exists(os.path.join(OUT, name + ".mp3"))
+want = lambda name: not os.path.exists(os.path.join(OUT, name + ".mp3"))
 F = 240   # 10 ms frames
 
 def tts(text, speed=0.92):
@@ -100,14 +99,6 @@ def lowness(x):
         out.append(10 * np.log10((X[(f > 500) & (f < 2500)].sum() + 1e-12) / (X[(f > 80) & (f < 400)].sum() + 1e-12)))
     return np.array(out)
 
-def centroids(x):
-    """spectral centre of each 10 ms frame, in Hz"""
-    out = []
-    for i in range(0, max(1, len(x) - F), F):
-        X = np.abs(np.fft.rfft(x[i:i + F] * np.hanning(F))) ** 2; f = np.fft.rfftfreq(F, 1 / SR)
-        out.append((X * f).sum() / max(X.sum(), 1e-12))
-    return np.array(out)
-
 def first_voiced(x, start=0):
     v = periodic(x); e = rms(x); m = e.max()
     for i in range(start, len(v) - 3):
@@ -140,14 +131,6 @@ def longest_run(mask, gap=2):
             if miss > gap: start = None
     return best
 
-def vowel_of(word, secs=.45, skip=.03):   # no longer used for the vowels (see vowel_ph); kept for experiments
-    """the voiced stretch of a word whose vowel sits between unvoiced sounds (sit, set, seat...)"""
-    # a vowel is loud with its energy low in the spectrum (fricatives and bursts are weak or hissy)
-    x = clean(tts(word, .75)); e = rms(x); m = e.max(); c = centroids(x)[: len(e)]
-    a, b = longest_run((e[: len(c)] > m * .3) & (c < 1800))
-    seg = x[a * F + int(SR * skip): b * F - int(SR * .015)]
-    return stretch(seg, secs)
-
 def vowel_ph(ph):
     """a vowel said on its own by the voice model from its phonetic spelling ("æ", "eɪ"), after the same pause trick as tts().
     Long vowels say their name (ai = "A", igh = "I"); cutting them out of words and looping them lost the glide, so "ai" came out "eh"."""
@@ -167,7 +150,7 @@ def nasal_coda(word):
     return x[(a + 1) * F: (b - 1) * F]
 
 def coda(word):
-    """ng, x: the sound after the vowel's loud part (sing, box)"""
+    """x: the sound after the vowel's loud part (box)"""
     x = clean(tts(word, .75)); e = rms(x); m = e.max()
     peak = int(np.argmax(e)); end = next((i for i in range(peak, len(e)) if e[i] < m * .35), len(e) - 1)
     return x[end * F:]
@@ -182,7 +165,7 @@ def stop(word, vowel_ms=20, minlen=.09, maxlen=.24):
     seg = x[on * F: min(max(end, on * F + int(SR * minlen)), on * F + int(SR * maxlen))]
     return fade(seg, .003, .04)
 
-def build_sounds():
+def build_sounds(names):
     S = {}
     for k, w in [("s", "sat"), ("f", "fat"), ("sh", "shop"), ("th", "thin")]: S[k] = unvoiced_onset(w)
     for k, w in [("m", "mat"), ("n", "nap"), ("l", "lap"), ("v", "van"), ("z", "zip"), ("r", "rat")]: S[k] = voiced_onset(w)
@@ -197,25 +180,39 @@ def build_sounds():
     S["ng"] = stretch(nasal_coda("sing"), .5)
     S["x"] = fade(coda("box"), .005, .05)
     for k, x in S.items():
-        print("sound", k, round(len(x) / SR, 2), "s", flush=True)
-        if want("s_" + k): save("s_" + k, x, .06 if k in ("f", "th", "h") else None)   # soft sounds stay soft
+        if k in names and want("s_" + k): save("s_" + k, x, .06 if k in ("f", "th", "h") else None)   # soft sounds stay soft
+
+# ---------- sound effects ----------
+def build_fx():
+    t = lambda secs: np.arange(int(SR * secs)) / SR
+    note = lambda f, secs, d=6: np.sin(2 * np.pi * f * t(secs)) * np.exp(-d * t(secs)) + .3 * np.sin(4 * np.pi * f * t(secs)) * np.exp(-2 * d * t(secs))
+    def seq(notes, gap, secs=.5):
+        out = np.zeros(int(SR * (gap * len(notes) + secs)))
+        for i, f in enumerate(notes): n = note(f, secs); a = int(SR * gap * i); out[a:a + len(n)] += n
+        return out
+    noise = lambda secs: np.random.default_rng(1).normal(size=int(SR * secs))
+    glide = lambda f0, f1, secs, d: np.sin(2 * np.pi * np.cumsum(np.linspace(f0, f1, int(SR * secs))) / SR) * np.exp(-d * t(secs))
+    FX = {"yes": seq([659, 988], .09), "no": glide(260, 190, .22, 9), "pop": glide(420, 1150, .11, 16), "tap": note(720, .07, 45), "win": seq([523, 659, 784, 1047], .11, .7),
+          "drum": glide(190, 70, .3, 13) + .12 * noise(.3) * np.exp(-60 * t(.3)), "page": np.convolve(noise(.2), np.ones(9) / 9, "same") * np.sin(np.pi * t(.2) / .2) ** 2}
+    for k, x in FX.items():
+        if want("fx_" + k): save("fx_" + k, fade(x, .002, .02), .06 if k in ("no", "tap", "page") else .09)
 
 def main():
     C = json.load(open(os.path.join(ROOT, "tools", "clips.json")))
-    only = set(a for a in sys.argv[2:] if not a.startswith("--"))
-    run = lambda sec: not only or sec in only
-    if run("sounds"): build_sounds()
-    jobs = []
-    if run("words"): jobs += [(k, w + ".", .85) for k, w in C["words"].items()]
-    if run("stretched"): jobs += [(k, w + ".", .5) for k, w in C["stretched"].items()]
-    if run("chunks"): jobs += [(k, t + ".", .8) for k, t in C.get("chunks", {}).items()]
-    if run("sentences"): jobs += [(k, t, .9) for k, t in C["sentences"].items()]
-    if run("phrases"): jobs += [("p_" + k, t, .92) for k, t in C["phrases"].items()]
-    for sec in ("defs", "math", "geo", "labels"):
-        if run(sec): jobs += [(k, t + ("!" if sec == "labels" else ""), .92) for k, t in C.get(sec, {}).items()]
-    for i, (name, text, speed) in enumerate(jobs):
-        if want(name): save(name, clean(tts(text, speed)))
-        if i % 200 == 0: print(i, "/", len(jobs), flush=True)
+    for f in os.listdir(OUT):
+        if not f.startswith("fx_") and f[:-4] not in C: os.remove(os.path.join(OUT, f))
+    build_fx()
+    sounds = {t for c, (kind, t) in C.items() if kind == "sound" and want(c)}
+    if sounds: build_sounds(sounds)
+    speed = {"word": .85, "letter": .85, "chunk": .8, "sentence": .9, "phrase": .92}
+    jobs = [(c, kind, t) for c, (kind, t) in C.items() if kind != "sound" and want(c)]
+    for i, (name, kind, text) in enumerate(jobs):
+        if text[-1] not in ".!?": text += "."
+        save(name, vowel_ph(LETTER_NAMES[text[0]]) if kind == "letter" else clean(tts(text, speed[kind])))
+        if i % 100 == 0: print(i, "/", len(jobs), flush=True)
 
+# letter names from their phonetic spelling ("A." is too easily read as "uh")
+LETTER_NAMES = dict(a="ˈeɪ", b="bˈiː", c="sˈiː", d="dˈiː", e="ˈiː", f="ˈɛf", g="dʒˈiː", h="ˈeɪtʃ", i="ˈaɪ", j="dʒˈeɪ", k="kˈeɪ", l="ˈɛl", m="ˈɛm", n="ˈɛn", o="ˈoʊ", p="pˈiː", q="kjˈuː",
+                    r="ˈɑːɹ", s="ˈɛs", t="tˈiː", u="jˈuː", v="vˈiː", w="dˈʌbəljˌuː", x="ˈɛks", y="wˈaɪ", z="zˈiː")
 main()
 print("clips:", len(os.listdir(OUT)))

@@ -1,29 +1,22 @@
-// Writes tools/clips.json: every clip the game needs, for build_audio.py
-global.window={}; require("../js/data.js"); require("../js/math.js"); require("../js/geo-maps.js"); require("../js/geo.js"); require("../js/reading-games.js"); const D=window.DATA, M=window.MATH; const fs=require("fs");
-const key=w=>"w_"+(w==="I"?"cap_i":w.toLowerCase().replace(/[^a-z]/g,""));
-const words={}, stretched={}, chunks={}, sentences={}, phrases={...D.PHRASES,...window.READGAMES.PHRASES}, defs={}, math=M.clips(), geo=window.GEO.clips();
-const addW=w=>{words[key(w)]=w};
-Object.values(D.READING).forEach(l=>Object.values(l.words).flat().forEach(([w,,parts])=>{
-  addW(w);
-  if(l.chunks) parts.forEach(p=>{chunks[p.clip]=p.clip.slice(2);});
-  else stretched["st_"+w]=w;
-}));
-Object.values(D.SOUNDS).forEach(([,kw])=>addW(kw));
-D.TRICKY.forEach(addW);
-window.READGAMES.words().forEach(addW);
-Object.values(D.VOCAB).flat().forEach(([w,d])=>{addW(w);defs["d_"+D.slug(w)]=d;});
-Object.assign(sentences,window.READGAMES.sentences());
-D.STORIES.forEach(s=>{
-  sentences["title_"+s.id]=s.title;
-  s.pages.forEach(([t],i)=>{sentences[`sent_${s.id}_${i}`]=t; t.replace(/[^A-Za-z' ]/g," ").split(/\s+/).filter(Boolean).forEach(addW);});
-  sentences["q_"+s.id]=s.q[0];
-  s.q[1].forEach(([w],i)=>{ if(/^[a-z]+$/i.test(w)) addW(w); else sentences[`ans_${s.id}_${i}`]=w; });
-});
-// spoken names of subjects and activities (Pre-K and K hear a card's name on the first tap)
-const labels={}, addL=n=>{labels["lbl_"+D.slug(n)]=n};
-["Reading","Math","Geography"].forEach(addL);
-[...Object.values(D.ACTS),...Object.values(D.CHUNK_ACTS)].forEach(a=>addL(a[1]));
-for(const P of [M,window.GEO,{GRADE_SKILLS:{all:Object.keys(window.READGAMES.SK).map(id=>[id])},SK:window.READGAMES.SK}]) for(const list of Object.values(P.GRADE_SKILLS)) list.forEach(([id,,name])=>addL(name||P.SK[id].name));
-fs.writeFileSync(__dirname+"/clips.json",JSON.stringify({sounds:Object.keys(D.SOUNDS),words,stretched,chunks,sentences,phrases,defs,math,geo,labels},null,1));
-console.log(Object.keys(words).length,"words",Object.keys(stretched).length,"stretched",Object.keys(chunks).length,"chunks",Object.keys(sentences).length,"sentences",
-  Object.keys(phrases).length,"phrases",Object.keys(defs).length,"meanings",Object.keys(math).length,"math",Object.keys(geo).length,"geography",Object.keys(labels).length,"labels");
+// Writes tools/clips.json, the list of recordings for tools/build_audio.py: { clip: [kind, text] }.
+// It only lists what the game can really say (tests/questions.js plays through everything), so no recording goes unused.
+const fs = require("fs"), path = require("path"), said = require("../tests/questions.js"), D = DATA, T = {};
+const put = (kind, clip, text) => { if (said.has(clip)) T[clip] = [kind, text]; }, word = w => put("word", D.W(w), w);
+Object.keys(D.SOUNDS).forEach(s => put("sound", D.SN(s), D.SN(s).slice(2)));
+D.LETTERS.map(l => l[0]).forEach(l => put("letter", "ln_" + l, l));
+[...READ.spoken(), ...Object.values(D.SOUNDS).map(s => s[1]), ...Object.values(D.TRICKY).flat(), ...Object.values(D.VOCAB).flat().map(v => v[0]), ...Object.values(D.READING).flatMap(l => l.words.map(x => x.w))].forEach(word);
+Object.values(D.READING).filter(l => l.chunks).forEach(l => l.words.forEach(x => x.parts.forEach(p => put("chunk", p.clip, p.clip.slice(2)))));
+for (const [p, text] of Object.entries({ ...READ.PROMPTS, ...require("./prompts.js") })) put("phrase", "p_" + p, text);
+Object.values(D.VOCAB).flat().forEach(([w, d]) => put("phrase", "d_" + D.slug(w), d));
+Object.values(D.PARTS).flat().forEach(([, mean, ex]) => { put("phrase", "wp_" + D.slug(mean), mean); ex.forEach(([w, m]) => put("phrase", "wm_" + D.slug(w), m)); });
+for (const [g, list] of Object.entries(D.GAPS)) list.forEach(([s, a], i) => put("sentence", `gap_${g}_${i}`, s.replace("___", a)));
+Object.values(D.RIDDLES).flat().forEach(([id, t]) => put("sentence", "rd_" + id, t));
+D.STORIES.forEach(s => { put("sentence", "title_" + s.id, s.title);
+  s.pages.forEach(([t], i) => { put("sentence", `sent_${s.id}_${i}`, t); t.split(/\s+/).map(w => w.replace(/[^A-Za-z']/g, "")).filter(Boolean).forEach(word); });
+  s.q.forEach(([q, a], k) => { put("sentence", `q${k}_${s.id}`, q); a.forEach(([t], i) => put("phrase", `a${k}_${s.id}_${i}`, t)); }); });
+for (const [c, t] of Object.entries(MATH.clips())) put("phrase", c, t);
+for (const [c, t] of Object.entries(GEO.SAY)) put("phrase", c, t);
+["Reading", "Math", "Geography"].forEach(n => put("phrase", "lbl_" + D.slug(n), n));
+const lost = [...said].filter(c => !T[c]); if (lost.length) { console.error("No text for: " + lost.join(" ")); process.exitCode = 1; }
+fs.writeFileSync(path.join(__dirname, "clips.json"), "{\n" + Object.entries(T).sort(([a], [b]) => a < b ? -1 : 1).map(([c, t]) => `${JSON.stringify(c)}:${JSON.stringify(t)}`).join(",\n") + "\n}\n");
+console.log(Object.keys(T).length, "recordings listed");

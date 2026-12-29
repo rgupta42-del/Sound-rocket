@@ -16,7 +16,7 @@ window.Audio2 = (() => {
   try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
 
   // VOICE changes when the clips are re-recorded, so no cache anywhere can hand back an old recording
-  const VOICE = "kokoro3", url = name => "audio/" + name + ".mp3?voice=" + VOICE;
+  const VOICE = "k4", url = name => "audio/" + name + ".mp3?voice=" + VOICE;
   // Keep only the most recently used clips in memory (a decoded clip is ~150 KB), so long sessions stay light.
   const LIMIT = 150;
   function remember(map, name, make, drop) {
@@ -126,9 +126,15 @@ window.Audio2 = (() => {
     }
     return my === token;
   }
+  // Sound effects play on top of the voice instead of cutting it off, so they only use Web Audio.
+  // Where that is muted (an iPhone on silent) the game loses the pop, never the words.
+  function fx(name) {
+    const c = ctx; if (!c || c.state !== "running") return;
+    load("fx_" + name).then(buf => { if (!buf) return; const s = c.createBufferSource(), g = c.createGain(); g.gain.value = .5; s.buffer = buf; s.connect(g).connect(c.destination); s.start(0); });
+  }
   // For the grown-up sound check
   const info = () => ({ state: ctx ? ctx.state : "not started", rate: ctx ? ctx.sampleRate : 0, session: navigator.audioSession ? navigator.audioSession.type : "n/a", ...status });
   const playWebAudio = name => { stop(); return viaWebAudio(name, token); };
   const playElement = name => { stop(); return viaElement(name, token); };
-  return { play, stop, preload, info, playElement, playWebAudio };
+  return { play, stop, preload, fx, info, playElement, playWebAudio };
 })();

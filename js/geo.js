@@ -1,12 +1,9 @@
-// Sound Rocket geography: skills for each grade, Pre-K to 5th, on the same planets as reading and math.
-// Same problem format as js/math.js, so the same practice screen runs both.
+// Geography games, Pre-K to 5th grade, in the same question format as js/reading.js and js/math.js.
 // Maps come from js/geo-maps.js (built by tools/build_geo.js). Every name is a recorded clip: gn_<name>.
 
 window.GEO = (() => {
   const G = window.GEOMAPS;
-  const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
-  const one = a => a[Math.floor(Math.random() * a.length)];
-  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const { ri, one, shuffle, sample } = U;
   const slug = s => s.toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
   const NM = s => "gn_" + slug(s);                 // clip for a spoken name
   const SAY = {};                                    // every name used, for tools/export_list.js
@@ -94,15 +91,25 @@ window.GEO = (() => {
       <text x="8" y="${+W.equator.split(",")[1].split("L")[0] - 6}" font-size="30" font-weight="800" fill="#DC3B3B">Equator</text>` : "";
     const zones = o.zones ? [...W.tropics, ...W.polar].map((d, i) => `<path d="${d}" stroke="${i < 2 ? "#DC3B3B" : "#2563EB"}" stroke-width="2" stroke-dasharray="7 6" fill="none"/>`).join("") : "";
     const dot = o.dot ? `<circle cx="${o.dot[0]}" cy="${o.dot[1]}" r="17" fill="#DC3B3B" stroke="#fff" stroke-width="6"/>` : "";
-    return `<svg class="map ${o.small ? "small" : ""}" viewBox="0 0 ${W.w} ${W.h}" role="img" aria-label="world map"><use href="#geo-world" width="${W.w}" height="${W.h}"/>${hl}${zones}${lines}${dot}</svg>`;
+    return `<svg class="map" viewBox="0 0 ${W.w} ${W.h}" role="img" aria-label="world map"><use href="#geo-world" width="${W.w}" height="${W.h}"/>${hl}${zones}${lines}${dot}</svg>`;
   }
   function usa(o = {}) {
     defs();
     const U = G.us, hl = [].concat(o.hl || []);
-    return `<svg class="map ${o.small ? "small" : ""}" viewBox="-10 0 ${U.w + 20} ${U.h}" role="img" aria-label="map of the United States"><use href="#geo-us" width="${U.w}" height="${U.h}"/>
+    return `<svg class="map" viewBox="-10 0 ${U.w + 20} ${U.h}" role="img" aria-label="map of the United States"><use href="#geo-us" width="${U.w}" height="${U.h}"/>
       ${hl.filter(n => U.states[n]).map(n => `<path d="${U.states[n].d}" fill="${HL}" stroke="#fff" stroke-width="1.2"/>`).join("")}
       ${hl.map(n => U.states[n] && U.states[n].area < 900 ? `<circle cx="${U.states[n].c[0]}" cy="${U.states[n].c[1]}" r="20" fill="none" stroke="${HL}" stroke-width="4"/>` : "").join("")}</svg>`;
   }
+  // Maps to tap: each place is a colored shape or a pin the child touches
+  const TINTS = ["#F59AC2", "#7AAEFF", "#72D394", "#FFC83A", "#B79CFF", "#FF9F6B", "#5FD4D4"];
+  function tapContinents() {
+    defs(); const W = G.world, id = "t" + Math.random().toString(36).slice(2, 7);
+    const russia = (c, x, w) => `<clipPath id="${id + c}"><rect x="${x}" y="0" width="${w}" height="${W.h}"/></clipPath><path d="${W.russia}" clip-path="url(#${id + c})"/>`;
+    return `<svg class="map tap" viewBox="0 0 ${W.w} ${W.h}"><use href="#geo-world" width="${W.w}" height="${W.h}"/>${Object.keys(CONT).map((c, i) => `<g data-v="${c}" role="button" fill="${TINTS[i]}" stroke="${TINTS[i]}" stroke-width="14" stroke-linejoin="round"><path d="${W.cont[c]}"/>${c === "EU" ? russia(c, 0, W.urals) : c === "AS" ? russia(c, W.urals, W.w - W.urals) : ""}</g>`).join("")}</svg>`;
+  }
+  const tapPins = pins => { defs(); const W = G.world; return `<svg class="map tap" viewBox="0 0 ${W.w} ${W.h}"><use href="#geo-world" width="${W.w}" height="${W.h}"/>${pins.map(([v, [x, y]]) => `<g data-v="${v}" role="button" fill="#DC3B3B" stroke="#fff" stroke-width="10"><circle cx="${x}" cy="${y}" r="46"/></g>`).join("")}</svg>`; };
+  const tapStates = names => { defs(); const U = G.us; return `<svg class="map tap" viewBox="-10 0 ${U.w + 20} ${U.h}"><use href="#geo-us" width="${U.w}" height="${U.h}"/>${names.map((n, i) => { const st = U.states[n];
+    return `<g data-v="${n}" role="button" fill="${TINTS[i]}" stroke="#17203F" stroke-width="2"><path d="${st.d}"/>${st.area < 2500 ? `<circle cx="${st.c[0]}" cy="${st.c[1]}" r="26" fill-opacity=".55"/>` : ""}</g>`; }).join("")}</svg>`; };
   // compass rose: only North is labeled, the arrow points somewhere
   const DIRS = { North: 0, "North East": 45, East: 90, "South East": 135, South: 180, "South West": 225, West: 270, "North West": 315 };
   function compass(dir) {
@@ -153,10 +160,7 @@ window.GEO = (() => {
     keys: () => ["NA", "SA", "AF", "EU", "AS", "OC", "AN"].map(c => "g:cont:" + c),
     gen(g, key) {
       const c = key.split(":")[2];
-      if (g === "g2" && Math.random() < .5) {  // find it: three maps, which one shows it?
-        const opts = shuffle([c, ...shuffle(Object.keys(CONT).filter(x => x !== c)).slice(0, 2)]);
-        return { q: `Where is <b>${CONT[c]}</b>?`, say: [nm("Where is"), nm(CONT[c])], vis: "", ans: c, choices: opts.map(x => ({ v: x, html: world({ cont: x, small: true }), say: [nm(CONT[x])] })), maps: true, after: [nm(CONT[c])] };
-      }
+      if (Store.seen(key) || g === "g2") return { mode: "map", q: `Touch <b>${CONT[c]}</b>`, say: [nm("Touch"), nm(CONT[c])], vis: tapContinents(), ans: c, names: v => [nm(CONT[v])], after: [nm(CONT[c])] };
       return { q: "Which continent is orange?", say: [nm("Which continent is orange?")], vis: world({ cont: c }), ans: CONT[c], choices: pickFrom(CONT[c], Object.values(CONT), 4), after: [nm(CONT[c])] };
     } };
   SK.oceans = { name: "Oceans", ico: "🌊", tag: "World map",
@@ -164,6 +168,7 @@ window.GEO = (() => {
     gen(g, key) { const [, kind, o] = key.split(":");
       if (kind === "oceanq") { const q = OCEAN_FACTS[o];
         return { q, say: [nm(q)], vis: "", ans: o, choices: pickFrom(o, Object.keys(OCEANS), 4, x => x + " Ocean").map(c => ({ ...c, say: [nm(c.v + " Ocean")] })), after: [nm(o + " Ocean")] }; }
+      if (Math.random() < .5) return { mode: "map", q: `Touch the <b>${o} Ocean</b>`, say: [nm("Touch the"), nm(o + " Ocean")], vis: tapPins(Object.entries(OCEANS).map(([v, p]) => [v, G.world.pt[p[0]]])), ans: o, names: v => [nm(v + " Ocean")], after: [nm(o + " Ocean")] };
       return { q: "Which ocean has the red dot?", say: [nm("Which ocean has the red dot?")], vis: world({ dot: G.world.pt[one(OCEANS[o])] }), ans: o,
         choices: pickFrom(o, Object.keys(OCEANS), 4, x => x + " Ocean").map(c => ({ ...c, say: [nm(c.v + " Ocean")] })), after: [nm(o + " Ocean")] }; } };
   SK.compass = { name: "Compass", ico: "🧭", tag: "Directions",
@@ -184,15 +189,15 @@ window.GEO = (() => {
     keys: () => Object.keys(ANIMALS).map(a => "g:animal:" + a),
     gen(g, key) { const a = key.split(":")[2], [pic, c] = ANIMALS[a];
       return { q: `Wild <b>${a}s</b> live on which continent?`, say: [nm(`Wild ${a}s live on which continent?`)], vis: big(pic), ans: CONT[c], choices: pickFrom(CONT[c], Object.values(CONT), 3), after: [nm(CONT[c])] }; } };
-  SK.sizes = { name: "Big and Small", ico: "🪆", tag: "Where I live",
-    gen() {
-      const [a, b] = shuffle(SIZES).slice(0, 2), bigger = Math.random() < .6, ans = (SIZES.indexOf(a) > SIZES.indexOf(b)) === bigger ? a : b;
-      return { q: bigger ? "Which is <b>bigger</b>?" : "Which is <b>smaller</b>?", say: [nm(bigger ? "Which is bigger?" : "Which is smaller?")], vis: "", ans,
-        choices: [a, b].map(x => ({ v: x, html: withPic(SIZE_PIC[x], x), say: [nm(x)] })), after: [nm(ans)] };
-    } };
+  SK.sizes = { name: "Small to Big", ico: "🪆", tag: "From my home to planet Earth", size: 4,
+    gen(g) { const set = sample(SIZES, g === "k" ? 3 : 4).sort((a, b) => SIZES.indexOf(a) - SIZES.indexOf(b));
+      return { mode: "order", words: true, q: "Put them in order, <b>smallest first</b>", say: [nm("Put them in order, smallest first.")], slots: set.map(t => ({ t, cls: "k" })), tray: shuffle(set).map(t => ({ t, html: `${SIZE_PIC[t]} ${t}`, cls: "k", say: [nm(t)] })), after: set.map(nm) }; } };
+  // four flags or capitals matched to their places at once
+  const pairUp = (key, list, q, a, b, says) => ({ mode: "pairs", q, say: [nm(q)], items: list.map(x => ({ key: key(x), a: a(x), b: `<span class="wordy">${b(x)}</span>`, say: says(x) })) });
   SK.flags = { name: "Flags", ico: "🏳️", tag: "Countries",
     keys: () => COUNTRIES.map(c => "g:flag:" + c[0]),
     gen(g, key) { const a = key.split(":")[2];
+      if (Store.box(key) >= 1 && Math.random() < .6) return pairUp(x => "g:flag:" + x, shuffle([a, ...sample(COUNTRIES.map(c => c[0]).filter(x => x !== a), 3)]), "Match each flag to its country", x => `<span class="flag small">${flag(x)}</span>`, x => C[x].name, x => [nm(C[x].name)]);
       return { q: "Whose flag is this?", say: [nm("Whose flag is this?")], vis: `<span class="flag">${flag(a)}</span>`, ans: C[a].name, choices: pickFrom(C[a].name, COUNTRIES.map(c => c[1]), 4), after: [nm(C[a].name)] }; } };
   SK.countrycont = { name: "Countries and Continents", ico: "🌍", tag: "Countries",
     keys: () => COUNTRIES.filter(c => c[0] !== "NZ" && C[c[0]].cont).map(c => "g:cc:" + c[0]),
@@ -202,10 +207,7 @@ window.GEO = (() => {
     keys: () => STATE_NAMES.map(s => "g:state:" + s),
     gen(g, key) {
       const s = key.split(":")[2], near = REGIONS[regionOf(s)].filter(x => x !== s);
-      if (g === "g4" && Math.random() < .5) {   // find it: three maps
-        const opts = shuffle([s, ...shuffle(near).slice(0, 2)]);
-        return { q: `Where is <b>${s}</b>?`, say: [nm("Where is"), nm(s)], vis: "", ans: s, choices: opts.map(x => ({ v: x, html: usa({ hl: x, small: true }), say: [nm(x)] })), maps: true, after: [nm(s)] };
-      }
+      if (Math.random() < .5) return { mode: "map", q: `Touch <b>${s}</b>`, say: [nm("Touch"), nm(s)], vis: tapStates(shuffle([s, ...sample(near, 3)])), ans: s, names: v => [nm(v)], after: [nm(s)] };
       // wrong answers come from the same region, so it takes real map reading
       const opts = shuffle([s, ...shuffle(near).slice(0, 2), one(STATE_NAMES.filter(x => x !== s && !near.includes(x)))]);
       return { q: "Which state is orange?", say: [nm("Which state is orange?")], vis: usa({ hl: s }), ans: s, choices: opts.map(x => ({ v: x, html: x, say: [nm(x)] })), after: [nm(s)] };
@@ -213,6 +215,7 @@ window.GEO = (() => {
   SK.statecaps = { name: "State Capitals", ico: "🏛️", tag: "US states",
     keys: () => STATE_NAMES.map(s => "g:scap:" + s),
     gen(g, key) { const s = key.split(":")[2];
+      if (Store.box(key) >= 1 && Math.random() < .6) return pairUp(x => "g:scap:" + x, shuffle([s, ...sample(STATE_NAMES.filter(x => x !== s), 3)]), "Match each capital to its state", x => `<span class="wordy">${STATES[x]}</span>`, x => x, x => [nm(STATES[x]), nm(x)]);
       return { q: `What is the capital of <b>${s}</b>?`, say: [nm("What is the capital of"), nm(s)], vis: usa({ hl: s }), ans: STATES[s], choices: pickFrom(STATES[s], Object.values(STATES), 4), after: [nm(STATES[s])] }; } };
   SK.regions = { name: "US Regions", ico: "🧩", tag: "US map",
     keys: () => STATE_NAMES.map(s => "g:reg:" + s),
@@ -225,6 +228,7 @@ window.GEO = (() => {
   SK.capitals = { name: "World Capitals", ico: "🏙️", tag: "Countries",
     keys: () => COUNTRIES.map(c => "g:cap:" + c[0]),
     gen(g, key) { const a = key.split(":")[2];
+      if (Store.box(key) >= 1 && Math.random() < .6) return pairUp(x => "g:cap:" + x, shuffle([a, ...sample(COUNTRIES.map(c => c[0]).filter(x => x !== a), 3)]), "Match each capital to its country", x => `<span class="wordy">${C[x].cap}</span>`, x => `${flag(x)} ${C[x].name}`, x => [nm(C[x].cap), nm(C[x].name)]);
       return { q: `What is the capital of <b>${C[a].name}</b>?`, say: [nm("What is the capital of"), nm(C[a].name)], vis: `<span class="flag">${flag(a)}</span>`, ans: C[a].cap, choices: pickFrom(C[a].cap, COUNTRIES.map(c => c[2]), 4), after: [nm(C[a].cap)] }; } };
   SK.findcountry = { name: "Countries on the Map", ico: "📍", tag: "World map",
     keys: () => VISIBLE.map(a => "g:fc:" + a),
@@ -252,28 +256,17 @@ window.GEO = (() => {
         choices: Object.keys(ZONES).map(x => ({ v: x, html: x, say: [nm(x)] })), after: [nm(z)] };
     } };
 
-  // The skills each grade shows: [skill, short description, name override]
-  const GRADE_SKILLS = {
-    prek: [["landwater", "Is it land or water?"], ["places", "School, store, park"], ["weather", "Sunny, rainy, snowy"], ["position", "Above, below, next to"]],
-    k: [["landwater", "Land and water on a map"], ["places", "Places in a town"], ["weather", "Weather and seasons"], ["position", "Left, right, above, below"], ["sizes", "Home, town, state, country"]],
-    g1: [["continents", "The 7 continents"], ["oceans", "The 5 oceans"], ["compass", "North, south, east, west"], ["symbols", "What map symbols mean"], ["sizes", "From home to planet Earth"]],
-    g2: [["continents", "Find the continents"], ["landforms", "Islands, mountains, deserts"], ["animals", "Which animals live where"], ["oceans", "Oceans review"], ["symbols", "Map keys"]],
-    g3: [["usstates", "Name the states on a map"], ["flags", "Flags of the world"], ["countrycont", "Which continent is it on?"], ["compass", "Northeast, southwest…", "Compass Rose"]],
-    g4: [["statecaps", "Capitals of all 50 states"], ["regions", "Northeast, Midwest, West…"], ["usstates", "Find the states"], ["waterwords", "Peninsula, delta, strait…"]],
-    g5: [["capitals", "Capitals of the world"], ["findcountry", "Find countries on the map"], ["latlong", "Equator, hemispheres"], ["climate", "Tropical, temperate, polar"]]
+  // Each planet's missions: [name, ...games]
+  const UNITS = {
+    prek: [["Around Me", "places", "position"], ["Earth and Sky", "weather", "landwater"]],
+    k: [["My Town", "places", "position", "sizes"], ["Earth and Sky", "weather", "landwater"]],
+    g1: [["Our World", "continents", "oceans", "sizes"], ["Map Reader", "compass", "symbols"]],
+    g2: [["Our World", "continents", "oceans", "animals"], ["Land and Maps", "landforms", "symbols", "compass"]],
+    g3: [["United States", "usstates", "compass", "symbols"], ["World Travel", "flags", "countrycont", "continents"]],
+    g4: [["Fifty States", "usstates", "statecaps", "regions"], ["Land and Water", "waterwords", "landforms", "oceans"]],
+    g5: [["World Travel", "findcountry", "capitals", "flags"], ["Globe Skills", "latlong", "climate", "waterwords"]]
   };
   function label(k) { const [, s, v] = k.split(":"); return v ? (C[v] ? C[v].name : CONT[v] || v) : (SK[s] ? SK[s].name : s); }
 
-  // every spoken clip: run each generator over all its items so nm() sees every name
-  function clips() {
-    for (const [g, list] of Object.entries(GRADE_SKILLS)) for (const [id] of list) {
-      const sk = SK[id], keys = sk.keys ? sk.keys(g) : null;
-      for (let i = 0; i < (keys ? keys.length * 6 : 300); i++) sk.gen(g, keys ? keys[i % keys.length] : null);
-    }
-    [...Object.values(CONT), ...Object.keys(OCEANS).map(o => o + " Ocean"), ...Object.keys(PLACES), ...Object.keys(WEATHER), ...Object.keys(SEASONS), ...Object.keys(DIRS),
-     ...Object.values(SYMBOLS), ...Object.keys(LANDFORMS), ...SIZES, ...COUNTRIES.flatMap(c => [c[1], c[2]]), ...STATE_NAMES, ...Object.values(STATES), ...Object.keys(REGIONS),
-     ...Object.keys(WATERWORDS), ...LATWORDS.map(x => x[1]), ...Object.keys(ZONES), "Northern Hemisphere", "Southern Hemisphere", "Eastern Hemisphere", "Western Hemisphere"].forEach(nm);
-    return { ...SAY };
-  }
-  return { SK, GRADE_SKILLS, label, clips };
+  return { SK, UNITS, label, SAY };
 })();
